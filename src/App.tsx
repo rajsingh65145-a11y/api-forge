@@ -10,7 +10,7 @@ import { SettingsPage } from './pages/SettingsPage';
 export function App() {
   return (
     <AppProvider>
-      <BrowserRouter>
+      <BrowserRouter>  
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/" element={<WorkspacePage />} />
