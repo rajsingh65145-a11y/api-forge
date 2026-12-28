@@ -1,0 +1,86 @@
+:root {
+  /* Color Palette — Dark Developer Workspace */
+  --bg-app: #0b0e14;
+  --bg-surface: #111620;
+  --bg-surface-elevated: #171d2b;
+  --bg-surface-hover: #1d2435;
+  --bg-input: #0d1119;
+
+  /* Borders */
+  --border-subtle: #1e2636;
+  --border-default: #283247;
+  --border-focus: #3b82f6;
+
+  /* Text */
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --text-inverse: #0b0e14;
+
+  /* Brand & Accent */
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #2563eb;
+  --accent-primary-subtle: rgba(59, 130, 246, 0.14);
+  --accent-secondary: #8b5cf6;
+
+  /* Semantic Status Colors */
+  --status-success: #10b981;
+  --status-success-subtle: rgba(16, 185, 129, 0.14);
+  --status-warning: #f59e0b;
+  --status-warning-subtle: rgba(245, 158, 11, 0.14);
+  --status-danger: #ef4444;
+  --status-danger-subtle: rgba(239, 68, 68, 0.14);
+  --status-info: #06b6d4;
+  --status-info-subtle: rgba(6, 182, 212, 0.14);
+
+  /* HTTP Method Colors */
+  --method-get: #10b981;
+  --method-get-bg: rgba(16, 185, 129, 0.14);
+  --method-post: #f59e0b;
+  --method-post-bg: rgba(245, 158, 11, 0.14);
+  --method-put: #3b82f6;
+  --method-put-bg: rgba(59, 130, 246, 0.14);
+  --method-patch: #a855f7;
+  --method-patch-bg: rgba(168, 85, 247, 0.14);
+  --method-delete: #ef4444;
+  --method-delete-bg: rgba(239, 68, 68, 0.14);
+
+  /* Typography */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  --text-xs: 0.75rem;      /* 12px */
+  --text-sm: 0.8125rem;    /* 13px */
+  --text-base: 0.875rem;   /* 14px */
+  --text-lg: 1rem;         /* 16px */
+  --text-xl: 1.25rem;      /* 20px */
+  --text-2xl: 1.5rem;      /* 24px */
+
+  /* Spacing Scale */
+  --space-1: 0.25rem;      /* 4px */
+  --space-2: 0.5rem;       /* 8px */
+  --space-3: 0.75rem;      /* 12px */
+  --space-4: 1rem;         /* 16px */
+  --space-5: 1.25rem;      /* 20px */
+  --space-6: 1.5rem;       /* 24px */
+  --space-8: 2rem;         /* 32px */
+
+  /* Radii */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+
+  /* Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.55);
+
+  /* Layout Dimensions */
+  --sidebar-width: 248px;
+  --header-height: 56px;
+
+  /* Transitions */
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 220ms cubic-bezier(0.4, 0, 0.2, 1);
+}

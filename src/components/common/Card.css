@@ -1,0 +1,21 @@
+.af-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+}
+
+.af-card--pad-none {
+  padding: 0;
+}
+
+.af-card--pad-sm {
+  padding: var(--space-3);
+}
+
+.af-card--pad-md {
+  padding: var(--space-4);
+}
+
+.af-card--pad-lg {
+  padding: var(--space-6);
+}

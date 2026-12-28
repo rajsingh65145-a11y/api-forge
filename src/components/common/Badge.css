@@ -1,0 +1,48 @@
+.af-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.af-badge--neutral {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.af-badge--success,
+.af-badge--get {
+  background-color: var(--method-get-bg);
+  color: var(--method-get);
+}
+
+.af-badge--warning,
+.af-badge--post {
+  background-color: var(--method-post-bg);
+  color: var(--method-post);
+}
+
+.af-badge--info,
+.af-badge--put {
+  background-color: var(--method-put-bg);
+  color: var(--method-put);
+}
+
+.af-badge--patch {
+  background-color: var(--method-patch-bg);
+  color: var(--method-patch);
+}
+
+.af-badge--danger,
+.af-badge--delete {
+  background-color: var(--method-delete-bg);
+  color: var(--method-delete);
+}

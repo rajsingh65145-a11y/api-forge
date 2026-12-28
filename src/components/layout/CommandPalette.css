@@ -1,0 +1,236 @@
+.af-cp-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh var(--space-4) var(--space-4);
+  z-index: 120;
+  animation: af-cp-fade 120ms ease-out;
+}
+
+@keyframes af-cp-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.af-cp-dialog {
+  width: 100%;
+  max-width: 620px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.af-cp-search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-4);
+  height: 50px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.af-cp-search-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.af-cp-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+
+.af-cp-input:focus {
+  outline: none;
+}
+
+.af-cp-input::placeholder {
+  color: var(--text-muted);
+}
+
+.af-cp-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.af-cp-clear:hover {
+  background-color: var(--bg-surface-hover);
+  color: var(--text-primary);
+}
+
+.af-cp-results {
+  max-height: 380px;
+  overflow-y: auto;
+  padding: var(--space-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.af-cp-empty {
+  padding: var(--space-8) var(--space-4);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.af-cp-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.af-cp-group__label {
+  padding: var(--space-1) var(--space-3);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.af-cp-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+  text-align: left;
+  transition: background-color var(--transition-fast);
+}
+
+.af-cp-item--selected {
+  background-color: var(--accent-primary-subtle);
+}
+
+.af-cp-item__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.af-cp-item--selected .af-cp-item__icon {
+  color: var(--accent-primary);
+}
+
+.af-cp-item__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.af-cp-item__title {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-cp-item__sub {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-cp-mark {
+  background-color: rgba(245, 158, 11, 0.35);
+  color: var(--text-primary);
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.af-cp-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--bg-surface-elevated);
+  border-top: 1px solid var(--border-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.af-cp-hints {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.af-cp-hints kbd {
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-default);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+
+.af-cp-create {
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.af-cp-create__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.af-cp-create__title {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.af-cp-create__error {
+  font-size: var(--text-xs);
+  color: var(--status-danger);
+}
+
+.af-cp-create__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 640px) {
+  .af-cp-backdrop {
+    padding-top: var(--space-4);
+  }
+
+  .af-cp-hints {
+    display: none;
+  }
+}

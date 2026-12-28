@@ -1,0 +1,118 @@
+.af-history__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.af-history__search {
+  flex: 1;
+  min-width: 220px;
+}
+
+.af-history__filter {
+  width: 160px;
+  flex-shrink: 0;
+}
+
+.af-history__count {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.af-history__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.af-history__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+  flex-wrap: wrap;
+}
+
+.af-history__row:last-child {
+  border-bottom: none;
+}
+
+.af-history__row:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.af-history__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  flex: 1;
+}
+
+.af-history__url-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.af-history__url {
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-history__err-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--status-danger);
+}
+
+.af-history__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.af-history__time {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+.af-history__date {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.af-history__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 640px) {
+  .af-history__filter {
+    width: 100%;
+  }
+
+  .af-history__meta {
+    width: 100%;
+    justify-content: space-between;
+  }
+}

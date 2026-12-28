@@ -1,0 +1,171 @@
+.af-env-layout {
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.af-env-sidebar {
+  overflow: hidden;
+}
+
+.af-env-sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.af-env-sidebar__error {
+  padding: var(--space-2) var(--space-4);
+  background-color: var(--status-danger-subtle);
+  color: var(--status-danger);
+  font-size: var(--text-xs);
+}
+
+.af-env-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.af-env-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+}
+
+.af-env-item:last-child {
+  border-bottom: none;
+}
+
+.af-env-item:hover {
+  background-color: var(--bg-surface-hover);
+}
+
+.af-env-item--selected {
+  background-color: var(--accent-primary-subtle);
+}
+
+.af-env-item__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.af-env-item__name {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.af-env-item__badges {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+
+.af-env-item__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.af-env-item__edit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.af-env-item__input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+  padding: 0 var(--space-2);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-focus);
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+}
+
+.af-env-item__input:focus {
+  outline: none;
+}
+
+.af-env-item__icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+}
+
+.af-env-item__icon-btn:hover {
+  background-color: var(--bg-surface-elevated);
+  color: var(--text-primary);
+}
+
+.af-env-item__icon-btn--danger:hover {
+  background-color: var(--status-danger-subtle);
+  color: var(--status-danger);
+}
+
+.af-env-editor__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.af-env-editor__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.af-env-editor__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.af-env-editor__title {
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.af-env-editor__hint {
+  margin-top: var(--space-1);
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+}
+
+@media (max-width: 900px) {
+  .af-env-layout {
+    grid-template-columns: 1fr;
+  }
+}
