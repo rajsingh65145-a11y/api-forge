@@ -12,6 +12,7 @@ vi.mock('../src/lib/prisma', () => ({
     revokedToken: {
       findUnique: vi.fn(),
       upsert: vi.fn(),
+      deleteMany: vi.fn(),
     },
     collection: {
       create: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock('../src/lib/prisma', () => ({
 import { createApp } from '../src/app';
 import { env } from '../src/config/env';
 import { prisma } from '../src/lib/prisma';
+import { pruneExpiredRevokedTokens } from '../src/services/auth.service';
 import { AUTH_COOKIE_NAME, getAuthCookieOptions, parseDurationToMs, signAuthToken } from '../src/utils/jwt';
 import { logger, sanitizeLogPath } from '../src/utils/logger';
 
@@ -245,6 +247,22 @@ describe('Phase 7 Security Controls', () => {
         })
       );
       errorSpy.mockRestore();
+    });
+
+    it('prunes expired RevokedToken records safely', async () => {
+      vi.mocked(prisma.revokedToken.deleteMany).mockResolvedValueOnce({
+        count: 4,
+      });
+
+      const deleted = await pruneExpiredRevokedTokens();
+      expect(deleted).toBe(4);
+      expect(prisma.revokedToken.deleteMany).toHaveBeenCalledWith({
+        where: {
+          expiresAt: {
+            lt: expect.any(Date),
+          },
+        },
+      });
     });
   });
 });

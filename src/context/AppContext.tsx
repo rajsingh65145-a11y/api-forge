@@ -299,36 +299,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshCollections = useCallback(async () => {
-    const listData = await apiRequest<{
-      collections: Array<{ id: string }>;
-    }>('/collections');
-
-    const detailed = await Promise.all(
-      listData.collections.map((c) =>
-        apiRequest<{ collection: ApiCollection }>(`/collections/${c.id}`).then(
-          (res) => res.collection
-        )
-      )
-    );
-    setCollections(detailed);
+    const data = await apiRequest<{
+      collections: ApiCollection[];
+    }>('/collections?include=details');
+    setCollections(data.collections);
   }, []);
 
   const refreshEnvironments = useCallback(async () => {
     const [listData, activeData] = await Promise.all([
-      apiRequest<{ environments: Array<{ id: string }> }>('/environments'),
+      apiRequest<{ environments: Environment[] }>('/environments?include=details'),
       apiRequest<{ activeEnvironment: Environment | null }>(
         '/environments/active'
       ),
     ]);
 
-    const detailed = await Promise.all(
-      listData.environments.map((e) =>
-        apiRequest<{ environment: Environment }>(`/environments/${e.id}`).then(
-          (res) => res.environment
-        )
-      )
-    );
-    setEnvironments(detailed);
+    setEnvironments(listData.environments);
     setActiveEnvironmentIdState(activeData.activeEnvironment?.id ?? '');
   }, []);
 

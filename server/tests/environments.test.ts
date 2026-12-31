@@ -214,6 +214,74 @@ describe('Phase 5: Environments, Secret Encryption & Variable Resolution', () =>
         .set('Cookie', cookie);
       expect(listRes.status).toBe(200);
       expect(listRes.body.data.environments[0].isActive).toBe(true);
+      expect(listRes.body.data.environments[0].variableCount).toBe(1);
+      expect(listRes.body.data.environments[0].variables).toBeUndefined();
+
+      // List with ?include=details (decrypts secret variables, enforces userId scope)
+      mockUser('user-1', 'u1@example.com', 'User 1');
+      vi.mocked(prisma.environment.findMany).mockResolvedValueOnce([
+        {
+          id: 'env-1',
+          userId: 'user-1',
+          name: 'Staging',
+          createdAt: now,
+          updatedAt: now,
+          variables: [
+            {
+              id: 'var-normal',
+              environmentId: 'env-1',
+              key: 'BASE_URL',
+              value: 'https://staging.example.com',
+              enabled: true,
+              isSecret: false,
+              description: null,
+              createdAt: now,
+              updatedAt: now,
+            },
+            {
+              id: 'var-secret',
+              environmentId: 'env-1',
+              key: 'API_KEY',
+              value: encryptSecret('decrypted-detail-secret'),
+              enabled: true,
+              isSecret: true,
+              description: 'Secret key',
+              createdAt: now,
+              updatedAt: now,
+            },
+          ],
+        },
+      ] as never);
+      vi.mocked(prisma.userSettings.findUnique).mockResolvedValueOnce({
+        activeEnvironmentId: 'env-1',
+      } as never);
+
+      const detailListRes = await request(app)
+        .get('/api/v1/environments?include=details')
+        .set('Cookie', cookie);
+      expect(detailListRes.status).toBe(200);
+      expect(detailListRes.body.data.environments[0]).toMatchObject({
+        id: 'env-1',
+        name: 'Staging',
+        variableCount: 2,
+        isActive: true,
+      });
+      expect(detailListRes.body.data.environments[0].variables).toHaveLength(2);
+      expect(detailListRes.body.data.environments[0].variables[0].value).toBe(
+        'https://staging.example.com'
+      );
+      expect(detailListRes.body.data.environments[0].variables[1].value).toBe(
+        'decrypted-detail-secret'
+      );
+      expect(prisma.environment.findMany).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: { userId: 'user-1' } })
+      );
+
+      // Unauthenticated ?include=details -> 401
+      const unauthDetailRes = await request(app).get(
+        '/api/v1/environments?include=details'
+      );
+      expect(unauthDetailRes.status).toBe(401);
 
       // Retrieve (decrypts secret variables)
       mockUser('user-1', 'u1@example.com', 'User 1');

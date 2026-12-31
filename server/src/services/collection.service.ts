@@ -33,7 +33,62 @@ export async function createCollection(
   };
 }
 
-export async function listCollections(userId: string) {
+export async function listCollections(userId: string, includeDetails = false) {
+  if (includeDetails) {
+    const collections = await prisma.collection.findMany({
+      where: { userId },
+      orderBy: { updatedAt: 'desc' },
+      include: {
+        folders: {
+          orderBy: { createdAt: 'asc' },
+        },
+        requests: {
+          orderBy: { updatedAt: 'desc' },
+        },
+        _count: {
+          select: {
+            requests: true,
+            folders: true,
+          },
+        },
+      },
+    });
+
+    return collections.map((col) => ({
+      id: col.id,
+      name: col.name,
+      description: col.description,
+      requestCount: col._count.requests,
+      folderCount: col._count.folders,
+      folders: col.folders.map((folder) => ({
+        id: folder.id,
+        collectionId: folder.collectionId,
+        parentId: folder.parentId,
+        name: folder.name,
+        createdAt: folder.createdAt,
+        updatedAt: folder.updatedAt,
+      })),
+      requests: col.requests.map((req) => ({
+        id: req.id,
+        collectionId: req.collectionId,
+        folderId: req.folderId,
+        name: req.name,
+        description: req.description,
+        method: req.method,
+        url: req.url,
+        params: req.params,
+        headers: req.headers,
+        bodyType: formatBodyType(req.bodyType),
+        body: req.body,
+        auth: req.auth,
+        createdAt: req.createdAt,
+        updatedAt: req.updatedAt,
+      })),
+      createdAt: col.createdAt,
+      updatedAt: col.updatedAt,
+    }));
+  }
+
   const collections = await prisma.collection.findMany({
     where: { userId },
     orderBy: { updatedAt: 'desc' },

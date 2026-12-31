@@ -85,7 +85,40 @@ export async function createEnvironment(
   };
 }
 
-export async function listEnvironments(userId: string) {
+export async function listEnvironments(
+  userId: string,
+  includeDetails = false
+) {
+  if (includeDetails) {
+    const [environments, settings] = await Promise.all([
+      prisma.environment.findMany({
+        where: { userId },
+        orderBy: { updatedAt: 'desc' },
+        include: {
+          variables: {
+            orderBy: { createdAt: 'asc' },
+          },
+        },
+      }),
+      prisma.userSettings.findUnique({
+        where: { userId },
+        select: { activeEnvironmentId: true },
+      }),
+    ]);
+
+    const activeId = settings?.activeEnvironmentId ?? null;
+
+    return environments.map((envItem) => ({
+      id: envItem.id,
+      name: envItem.name,
+      variableCount: envItem.variables.length,
+      isActive: envItem.id === activeId,
+      variables: envItem.variables.map(serializeVariable),
+      createdAt: envItem.createdAt,
+      updatedAt: envItem.updatedAt,
+    }));
+  }
+
   const [environments, settings] = await Promise.all([
     prisma.environment.findMany({
       where: { userId },

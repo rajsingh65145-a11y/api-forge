@@ -110,3 +110,14 @@ export async function getCurrentUser(userId: string): Promise<PublicUser> {
 
   return user;
 }
+
+export async function pruneExpiredRevokedTokens(): Promise<number> {
+  const result = await prisma.revokedToken.deleteMany({
+    where: {
+      expiresAt: {
+        lt: new Date(),
+      },
+    },
+  });
+  return result.count;
+}
