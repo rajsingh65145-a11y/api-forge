@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -283,6 +284,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] =
     useState<boolean>(false);
+
+  const envSyncTimersRef = useRef<Map<string, number>>(new Map());
+  const latestEnvVarsRef = useRef<Map<string, EnvironmentVariable[]>>(new Map());
+
+  useEffect(() => {
+    const timers = envSyncTimersRef.current;
+    return () => {
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const refreshCollections = useCallback(async () => {
     const listData = await apiRequest<{
@@ -906,76 +920,103 @@ export function AppProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const syncEnvironmentVariables = useCallback(async (id: string) => {
+    const targetVars = latestEnvVarsRef.current.get(id);
+    if (!targetVars) return;
+
+    try {
+      const remoteRes = await apiRequest<{ environment: Environment }>(
+        `/environments/${id}`
+      );
+      const remoteVars = remoteRes.environment.variables;
+      const remoteById = new Map(remoteVars.map((v) => [v.id, v]));
+      const remoteByKey = new Map(remoteVars.map((v) => [v.key, v]));
+
+      const targetIds = new Set(targetVars.map((v) => v.id));
+      const targetKeys = new Set(
+        targetVars.map((v) => v.key.trim()).filter(Boolean)
+      );
+
+      for (const rv of remoteVars) {
+        if (!targetIds.has(rv.id) && !targetKeys.has(rv.key)) {
+          await apiRequest(`/environments/${id}/variables/${rv.id}`, {
+            method: 'DELETE',
+          });
+        }
+      }
+
+      for (const v of targetVars) {
+        const key = v.key.trim();
+        if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) continue;
+
+        const existing = remoteById.get(v.id) ?? remoteByKey.get(key);
+        if (!existing) {
+          await apiRequest(`/environments/${id}/variables`, {
+            method: 'POST',
+            body: {
+              key,
+              value: v.value,
+              enabled: v.enabled,
+              isSecret: Boolean(v.isSecret),
+              description: v.description ?? null,
+            },
+          });
+        } else if (
+          existing.key !== key ||
+          existing.value !== v.value ||
+          existing.enabled !== v.enabled ||
+          Boolean(existing.isSecret) !== Boolean(v.isSecret)
+        ) {
+          await apiRequest(`/environments/${id}/variables/${existing.id}`, {
+            method: 'PATCH',
+            body: {
+              key,
+              value: v.value,
+              enabled: v.enabled,
+              isSecret: Boolean(v.isSecret),
+            },
+          });
+        }
+      }
+
+      const refreshed = await apiRequest<{ environment: Environment }>(
+        `/environments/${id}`
+      );
+      const currentDrafts = (latestEnvVarsRef.current.get(id) ?? []).filter(
+        (v) => !v.key.trim()
+      );
+      const mergedVars = [...refreshed.environment.variables, ...currentDrafts];
+      setEnvironments((prev) =>
+        prev.map((env) =>
+          env.id === id ? { ...refreshed.environment, variables: mergedVars } : env
+        )
+      );
+    } catch {
+      // Keep local draft state intact if user is mid-edit or offline
+    }
+  }, []);
+
   const updateEnvironmentVariables = useCallback(
     async (id: string, variables: EnvironmentVariable[]) => {
-      const currentEnv = environments.find((e) => e.id === id);
-      if (!currentEnv) return;
-
-      const existingMap = new Map(currentEnv.variables.map((v) => [v.id, v]));
-      const nextIds = new Set(variables.map((v) => v.id));
+      latestEnvVarsRef.current.set(id, variables);
 
       // Optimistic local state update for responsive table editing
       setEnvironments((prev) =>
         prev.map((env) => (env.id === id ? { ...env, variables } : env))
       );
 
-      try {
-        // Delete removed variables
-        for (const oldVar of currentEnv.variables) {
-          if (!nextIds.has(oldVar.id)) {
-            await apiRequest(`/environments/${id}/variables/${oldVar.id}`, {
-              method: 'DELETE',
-            });
-          }
-        }
-
-        // Create or update variables with non-empty valid keys
-        for (const v of variables) {
-          const key = v.key.trim();
-          if (!key) continue;
-
-          const prevVar = existingMap.get(v.id);
-          if (!prevVar) {
-            await apiRequest(`/environments/${id}/variables`, {
-              method: 'POST',
-              body: {
-                key,
-                value: v.value,
-                enabled: v.enabled,
-                isSecret: Boolean(v.isSecret),
-                description: v.description ?? null,
-              },
-            });
-          } else if (
-            prevVar.key !== key ||
-            prevVar.value !== v.value ||
-            prevVar.enabled !== v.enabled ||
-            Boolean(prevVar.isSecret) !== Boolean(v.isSecret)
-          ) {
-            await apiRequest(`/environments/${id}/variables/${v.id}`, {
-              method: 'PATCH',
-              body: {
-                key,
-                value: v.value,
-                enabled: v.enabled,
-                isSecret: Boolean(v.isSecret),
-              },
-            });
-          }
-        }
-
-        const refreshed = await apiRequest<{ environment: Environment }>(
-          `/environments/${id}`
-        );
-        setEnvironments((prev) =>
-          prev.map((env) => (env.id === id ? refreshed.environment : env))
-        );
-      } catch {
-        // Refresh from backend on validation/duplicate conflict
-        await refreshEnvironments();
+      const existingTimer = envSyncTimersRef.current.get(id);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
       }
+
+      const timerId = window.setTimeout(() => {
+        envSyncTimersRef.current.delete(id);
+        void syncEnvironmentVariables(id);
+      }, 350);
+      envSyncTimersRef.current.set(id, timerId);
     },
-    [environments, refreshEnvironments]
+    [syncEnvironmentVariables]
   );
 
   const value = useMemo<AppContextValue>(
