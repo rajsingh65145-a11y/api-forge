@@ -2,7 +2,7 @@
   "rewrites": [
     {
       "source": "/api/v1/(.*)",
-      "destination": "https://apiforge-staging-api.onrender.com/api/v1/$1"
+      "destination": "https://apiforge-prod-api.onrender.com/api/v1/$1"
     },
     {
       "source": "/(.*)",
