@@ -30,7 +30,7 @@ interface PaletteItem {
   title: string;
   subtitle?: string;
   badgeText?: string;
-  badgeTone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  badgeTone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' | 'HEAD' | 'OPTIONS';
   icon: ReactNode;
   onSelect: () => void;
 }
@@ -293,8 +293,8 @@ export function CommandPalette() {
             badgeText: entry.method,
             badgeTone: entry.method,
             icon: <History size={15} />,
-            onSelect: () => {
-              restoreHistoryEntry(entry);
+            onSelect: async () => {
+              await restoreHistoryEntry(entry);
               navigate('/');
               closePalette();
             },
@@ -410,9 +410,9 @@ export function CommandPalette() {
 
   if (!isCommandPaletteOpen) return null;
 
-  const handleCreateCollectionSubmit = (e: FormEvent) => {
+  const handleCreateCollectionSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = createCollection(newColName);
+    const res = await createCollection(newColName);
     if (!res.ok) {
       setColError(res.error ?? 'Collection name cannot be empty.');
       return;

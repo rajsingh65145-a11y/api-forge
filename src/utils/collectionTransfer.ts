@@ -54,12 +54,28 @@ function slugifyFilename(name: string): string {
   return slug || 'collection';
 }
 
+function sanitizeCollectionForExport(collection: ApiCollection): ApiCollection {
+  return {
+    ...collection,
+    requests: collection.requests.map((req) => {
+      if (!req.auth || req.auth.type === 'none') {
+        return req;
+      }
+      // Never export credentials/secrets by default
+      return {
+        ...req,
+        auth: { type: 'none' },
+      };
+    }),
+  };
+}
+
 export function exportSingleCollection(collection: ApiCollection): void {
   const payload: ApiForgeExportPayload = {
     format: APIFORGE_EXPORT_FORMAT,
     version: APIFORGE_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
-    collections: [collection],
+    collections: [sanitizeCollectionForExport(collection)],
   };
 
   const filename = `${slugifyFilename(collection.name)}-apiforge-collection.json`;
@@ -71,7 +87,7 @@ export function exportAllCollections(collections: ApiCollection[]): void {
     format: APIFORGE_EXPORT_FORMAT,
     version: APIFORGE_EXPORT_VERSION,
     exportedAt: new Date().toISOString(),
-    collections,
+    collections: collections.map(sanitizeCollectionForExport),
   };
 
   downloadJsonFile(

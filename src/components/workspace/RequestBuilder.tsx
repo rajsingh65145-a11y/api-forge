@@ -229,7 +229,9 @@ export function RequestBuilder() {
         url: finalUrl,
         method: activeRequest.method,
         headers,
+        bodyType: activeRequest.bodyType,
         body: requestBody,
+        auth: activeRequest.auth,
       },
       {
         timeoutMs: settings.requestTimeoutMs,

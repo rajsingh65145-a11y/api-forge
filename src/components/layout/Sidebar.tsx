@@ -86,9 +86,9 @@ export function Sidebar() {
     setExpandedCols((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleCreateCollection = (e: FormEvent) => {
+  const handleCreateCollection = async (e: FormEvent) => {
     e.preventDefault();
-    const res = createCollection(newColName);
+    const res = await createCollection(newColName);
     if (!res.ok || !res.data) {
       setColError(res.error ?? 'Collection name cannot be empty.');
       return;
@@ -99,15 +99,15 @@ export function Sidebar() {
     setIsAddingCol(false);
   };
 
-  const handleRenameCollection = (colId: string) => {
-    const res = renameCollection(colId, editingColName);
+  const handleRenameCollection = async (colId: string) => {
+    const res = await renameCollection(colId, editingColName);
     if (res.ok) {
       setEditingColId(null);
     }
   };
 
-  const handleRenameRequest = (colId: string, reqId: string) => {
-    const res = renameSavedRequest(colId, reqId, editingReqName);
+  const handleRenameRequest = async (colId: string, reqId: string) => {
+    const res = await renameSavedRequest(colId, reqId, editingReqName);
     if (res.ok) {
       setEditingReqId(null);
     }

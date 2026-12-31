@@ -1,16 +1,42 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { AppProvider } from './context/AppContext';
+import { AuthScreen } from './components/auth/AuthScreen';
 import { AppLayout } from './components/layout';
-import { WorkspacePage } from './pages/WorkspacePage';
+import { AppProvider } from './context/AppContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { CollectionsPage } from './pages/CollectionsPage';
-import { HistoryPage } from './pages/HistoryPage';
 import { EnvironmentsPage } from './pages/EnvironmentsPage';
+import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { WorkspacePage } from './pages/WorkspacePage';
 
-export function App() {
+function AuthenticatedApp() {
+  const { user, isAuthLoading } = useAuth();
+
+  if (isAuthLoading) {
+    return (
+      <div
+        style={{
+          minHeight: '100vh',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: 'var(--bg-app)',
+          color: 'var(--text-secondary)',
+          fontSize: 'var(--text-sm)',
+        }}
+      >
+        Restoring session...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <AuthScreen />;
+  }
+
   return (
     <AppProvider>
-      <BrowserRouter>  
+      <BrowserRouter>
         <Routes>
           <Route element={<AppLayout />}>
             <Route path="/" element={<WorkspacePage />} />
@@ -23,6 +49,14 @@ export function App() {
         </Routes>
       </BrowserRouter>
     </AppProvider>
+  );
+}
+
+export function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
   );
 }
 

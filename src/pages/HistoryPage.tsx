@@ -149,14 +149,14 @@ export function HistoryPage() {
                   className="af-history__row"
                   role="button"
                   tabIndex={0}
-                  onClick={() => {
-                    restoreHistoryEntry(entry);
+                  onClick={async () => {
+                    await restoreHistoryEntry(entry);
                     navigate('/');
                   }}
-                  onKeyDown={(e) => {
+                  onKeyDown={async (e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      restoreHistoryEntry(entry);
+                      await restoreHistoryEntry(entry);
                       navigate('/');
                     }
                   }}

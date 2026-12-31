@@ -1,6 +1,19 @@
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+export type HttpMethod =
+  | 'GET'
+  | 'POST'
+  | 'PUT'
+  | 'PATCH'
+  | 'DELETE'
+  | 'HEAD'
+  | 'OPTIONS';
 
 export type BodyType = 'none' | 'json' | 'raw' | 'form-data';
+
+export type RequestAuth =
+  | { type: 'none' }
+  | { type: 'bearer'; token: string }
+  | { type: 'basic'; username: string; password: string }
+  | { type: 'api-key'; key: string; value: string; addTo?: 'header' | 'query' };
 
 export interface KeyValuePair {
   id: string;
@@ -23,13 +36,19 @@ export interface ApiRequest {
   bodyType: BodyType;
   body: string;
   collectionId?: string;
+  folderId?: string | null;
+  auth?: RequestAuth | null;
+  description?: string;
 }
 
 export interface PreparedRequestConfig {
   url: string;
   method: HttpMethod;
-  headers: Record<string, string>;
+  headers: RequestHeader[] | Record<string, string>;
+  params?: QueryParam[];
+  bodyType?: BodyType;
   body?: string;
+  auth?: RequestAuth | null;
 }
 
 export interface ApiResponse {
@@ -50,8 +69,18 @@ export interface RequestError {
   isTimeout?: boolean;
 }
 
+export interface ApiFolder {
+  id: string;
+  collectionId: string;
+  parentId: string | null;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SavedRequest extends ApiRequest {
   collectionId: string;
+  folderId?: string | null;
   updatedAt: string;
 }
 
@@ -59,6 +88,7 @@ export interface ApiCollection {
   id: string;
   name: string;
   description: string;
+  folders?: ApiFolder[];
   requests: SavedRequest[];
   createdAt: string;
   updatedAt: string;
@@ -76,10 +106,19 @@ export interface HistoryEntry {
   status: number | null;
   statusText?: string;
   timeMs: number;
+  sizeBytes?: number;
+  success?: boolean;
+  errorCategory?: string | null;
+  authType?: string;
+  requiresAuthReentry?: boolean;
+  responseHeaders?: Record<string, string> | null;
+  responseBody?: string | null;
   error?: RequestError;
 }
 
-export type EnvironmentVariable = KeyValuePair;
+export interface EnvironmentVariable extends KeyValuePair {
+  isSecret?: boolean;
+}
 
 export interface Environment {
   id: string;

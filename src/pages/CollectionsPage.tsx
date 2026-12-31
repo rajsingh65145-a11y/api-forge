@@ -64,9 +64,9 @@ export function CollectionsPage() {
     feedbackTimerRef.current = window.setTimeout(() => setStatusMessage(null), 4000);
   };
 
-  const handleCreateSubmit = (e: FormEvent) => {
+  const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = createCollection(newName, newDesc);
+    const res = await createCollection(newName, newDesc);
     if (!res.ok) {
       setCreateError(res.error ?? 'Collection name cannot be empty.');
       return;
@@ -160,9 +160,9 @@ export function CollectionsPage() {
                           className="af-col-card__edit-input"
                           value={editingColName}
                           onChange={(e) => setEditingColName(e.target.value)}
-                          onKeyDown={(e) => {
+                          onKeyDown={async (e) => {
                             if (e.key === 'Enter') {
-                              const res = renameCollection(col.id, editingColName);
+                              const res = await renameCollection(col.id, editingColName);
                               if (res.ok) setEditingColId(null);
                             }
                             if (e.key === 'Escape') setEditingColId(null);
@@ -173,8 +173,8 @@ export function CollectionsPage() {
                           size="sm"
                           variant="primary"
                           leftIcon={<Check size={14} />}
-                          onClick={() => {
-                            const res = renameCollection(col.id, editingColName);
+                          onClick={async () => {
+                            const res = await renameCollection(col.id, editingColName);
                             if (res.ok) setEditingColId(null);
                           }}
                         >
@@ -258,9 +258,9 @@ export function CollectionsPage() {
                                 className="af-col-card__edit-input"
                                 value={editingReqName}
                                 onChange={(e) => setEditingReqName(e.target.value)}
-                                onKeyDown={(e) => {
+                                onKeyDown={async (e) => {
                                   if (e.key === 'Enter') {
-                                    const res = renameSavedRequest(
+                                    const res = await renameSavedRequest(
                                       col.id,
                                       req.id,
                                       editingReqName
@@ -274,8 +274,8 @@ export function CollectionsPage() {
                               <Button
                                 size="sm"
                                 variant="primary"
-                                onClick={() => {
-                                  const res = renameSavedRequest(
+                                onClick={async () => {
+                                  const res = await renameSavedRequest(
                                     col.id,
                                     req.id,
                                     editingReqName
