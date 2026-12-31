@@ -24,7 +24,7 @@ Confirmed Architecture:
 - **Runtime**: Node.js `>=20.0.0` (enforced in `server/package.json`)
 - **Build Command**:
   ```bash
-  npm ci && npx prisma generate && npm run build
+  npm ci --include=dev && npx prisma generate && npm run build
   ```
 - **Start Command**:
   ```bash
