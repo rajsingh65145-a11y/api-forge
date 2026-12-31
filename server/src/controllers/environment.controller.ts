@@ -39,7 +39,11 @@ export async function listEnvironments(
 ): Promise<void> {
   try {
     if (!req.user) throw new AppError('Authentication required', 401);
-    const environments = await environmentService.listEnvironments(req.user.id);
+    const includeDetails = req.query.include === 'details';
+    const environments = await environmentService.listEnvironments(
+      req.user.id,
+      includeDetails
+    );
 
     sendSuccess(res, {
       statusCode: 200,

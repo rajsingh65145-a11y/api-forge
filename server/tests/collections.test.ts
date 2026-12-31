@@ -152,6 +152,27 @@ describe('Phase 3: Collections, Folders, Saved Requests & Ownership', () => {
       expect(listRes.status).toBe(200);
       expect(listRes.body.data.collections[0].requestCount).toBe(2);
 
+      // List with ?include=details (single-query hydration)
+      mockUser('user-1', 'u1@example.com', 'User 1');
+      vi.mocked(prisma.collection.findMany).mockResolvedValueOnce([
+        {
+          id: 'col-1',
+          name: 'Core API',
+          description: 'Main endpoints',
+          createdAt: now,
+          updatedAt: now,
+          folders: [],
+          requests: [],
+          _count: { requests: 0, folders: 0 },
+        },
+      ] as never);
+      const detailListRes = await request(app)
+        .get('/api/v1/collections?include=details')
+        .set('Cookie', cookie);
+      expect(detailListRes.status).toBe(200);
+      expect(detailListRes.body.data.collections[0].folders).toEqual([]);
+      expect(detailListRes.body.data.collections[0].requests).toEqual([]);
+
       // Rename
       mockUser('user-1', 'u1@example.com', 'User 1');
       vi.mocked(prisma.collection.findFirst).mockResolvedValueOnce({ id: 'col-1' } as never);

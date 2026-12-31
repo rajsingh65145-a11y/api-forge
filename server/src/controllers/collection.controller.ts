@@ -36,7 +36,11 @@ export async function listCollections(
 ): Promise<void> {
   try {
     if (!req.user) throw new AppError('Authentication required', 401);
-    const collections = await collectionService.listCollections(req.user.id);
+    const includeDetails = req.query.include === 'details';
+    const collections = await collectionService.listCollections(
+      req.user.id,
+      includeDetails
+    );
 
     sendSuccess(res, {
       statusCode: 200,
