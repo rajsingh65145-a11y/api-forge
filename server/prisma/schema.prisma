@@ -1,0 +1,192 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum HttpMethod {
+  GET
+  POST
+  PUT
+  PATCH
+  DELETE
+  HEAD
+  OPTIONS
+}
+
+enum BodyType {
+  none
+  json
+  raw
+  form_data @map("form-data")
+}
+
+enum EditorFontSize {
+  sm
+  md
+  lg
+}
+
+model User {
+  id           String           @id @default(cuid())
+  email        String           @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  collections  Collection[]
+  folders      Folder[]
+  requests     Request[]
+  history      RequestHistory[]
+  environments  Environment[]
+  revokedTokens RevokedToken[]
+  settings      UserSettings?
+
+  @@index([email])
+}
+
+model UserSettings {
+  id                  String         @id @default(cuid())
+  userId              String         @unique
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestTimeoutMs    Int            @default(10000)
+  followRedirects     Boolean        @default(true)
+  prettyPrintJson     Boolean        @default(true)
+  editorFontSize      EditorFontSize @default(md)
+  activeEnvironmentId String?
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+}
+
+model Collection {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+  folders     Folder[]
+  requests    Request[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Folder {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  parentId     String?
+  parent       Folder?    @relation("FolderHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  children     Folder[]   @relation("FolderHierarchy")
+  name         String
+  requests     Request[]
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([collectionId])
+  @@index([parentId])
+}
+
+model Request {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  folderId     String?
+  folder       Folder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  name         String
+  description  String     @default("")
+  method       HttpMethod @default(GET)
+  url          String
+  params       Json       @default("[]")
+  headers      Json       @default("[]")
+  bodyType     BodyType   @default(none)
+  body         String     @default("")
+  auth         Json?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([userId])
+  @@index([collectionId])
+  @@index([folderId])
+}
+
+model RequestHistory {
+  id              String     @id @default(cuid())
+  userId          String
+  user            User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  method          HttpMethod
+  url             String
+  params          Json       @default("[]")
+  headers         Json       @default("[]")
+  bodyType        BodyType   @default(none)
+  body            String     @default("")
+  authType        String     @default("none")
+  status          Int?
+  statusText      String?
+  responseHeaders Json?
+  responseBody    String?
+  timeMs          Int
+  sizeBytes       Int        @default(0)
+  success         Boolean    @default(true)
+  errorCategory   String?
+  error           Json?
+  executedAt      DateTime   @default(now())
+
+  @@index([userId])
+  @@index([userId, executedAt(sort: Desc)])
+  @@index([executedAt])
+  @@index([userId, method])
+  @@index([userId, status])
+  @@index([userId, success])
+}
+
+model Environment {
+  id        String                @id @default(cuid())
+  userId    String
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  variables EnvironmentVariable[]
+  createdAt DateTime              @default(now())
+  updatedAt DateTime              @updatedAt
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model EnvironmentVariable {
+  id            String      @id @default(cuid())
+  environmentId String
+  environment   Environment @relation(fields: [environmentId], references: [id], onDelete: Cascade)
+  key           String
+  value         String
+  enabled       Boolean     @default(true)
+  isSecret      Boolean     @default(false)
+  description   String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([environmentId, key])
+  @@index([environmentId])
+}
+
+model RevokedToken {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}

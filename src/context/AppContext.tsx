@@ -2,13 +2,17 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { useLocalStorage } from '../hooks/useLocalStorage';
+import { ApiClientError, apiRequest } from '../services/apiClient';
 import type {
   ApiCollection,
+  ApiFolder,
   ApiRequest,
   ApiResponse,
   AppSettings,
@@ -22,6 +26,11 @@ import {
   prepareCollectionsForImport,
   type DuplicateStrategy,
 } from '../utils/collectionTransfer';
+import {
+  runLocalStorageMigration,
+  type MigrationResult,
+} from '../utils/localStorageMigration';
+import { useAuth } from './AuthContext';
 
 const DEFAULT_REQUEST: ApiRequest = {
   id: 'req-default',
@@ -29,95 +38,26 @@ const DEFAULT_REQUEST: ApiRequest = {
   method: 'GET',
   url: 'https://jsonplaceholder.typicode.com/users?_limit=5',
   params: [
-    { id: 'param-1', key: '_limit', value: '5', enabled: true, description: 'Limit results' },
+    {
+      id: 'param-1',
+      key: '_limit',
+      value: '5',
+      enabled: true,
+      description: 'Limit results',
+    },
   ],
   headers: [
     { id: 'hdr-1', key: 'Accept', value: 'application/json', enabled: true },
-    { id: 'hdr-2', key: 'Content-Type', value: 'application/json', enabled: true },
+    {
+      id: 'hdr-2',
+      key: 'Content-Type',
+      value: 'application/json',
+      enabled: true,
+    },
   ],
   bodyType: 'none',
   body: '{\n  "name": "APIForge",\n  "version": "0.1.0"\n}',
 };
-
-const DEFAULT_COLLECTIONS: ApiCollection[] = [
-  {
-    id: 'col-1',
-    name: 'JSONPlaceholder Demo',
-    description: 'Sample REST endpoints for quick testing.',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    requests: [
-      {
-        id: 'saved-req-1',
-        collectionId: 'col-1',
-        name: 'List Users',
-        method: 'GET',
-        url: 'https://jsonplaceholder.typicode.com/users?_limit=5',
-        params: [
-          { id: 'param-1', key: '_limit', value: '5', enabled: true },
-        ],
-        headers: [
-          { id: 'hdr-1', key: 'Accept', value: 'application/json', enabled: true },
-        ],
-        bodyType: 'none',
-        body: '',
-        updatedAt: new Date().toISOString(),
-      },
-      {
-        id: 'saved-req-2',
-        collectionId: 'col-1',
-        name: 'Create Post',
-        method: 'POST',
-        url: 'https://jsonplaceholder.typicode.com/posts',
-        params: [],
-        headers: [
-          { id: 'hdr-1', key: 'Content-Type', value: 'application/json', enabled: true },
-        ],
-        bodyType: 'json',
-        body: '{\n  "title": "APIForge Test",\n  "body": "Hello from APIForge",\n  "userId": 1\n}',
-        updatedAt: new Date().toISOString(),
-      },
-    ],
-  },
-];
-
-const DEFAULT_ENVIRONMENTS: Environment[] = [
-  {
-    id: 'env-dev',
-    name: 'Development',
-    variables: [
-      { id: 'v1', key: 'BASE_URL', value: 'http://localhost:3000/api', enabled: true },
-      { id: 'v2', key: 'API_KEY', value: 'dev_key_placeholder', enabled: true },
-    ],
-  },
-  {
-    id: 'env-prod',
-    name: 'Production',
-    variables: [
-      { id: 'v3', key: 'BASE_URL', value: 'https://api.apiforge.dev', enabled: true },
-      { id: 'v4', key: 'API_KEY', value: 'prod_key_placeholder', enabled: true },
-    ],
-  },
-];
-
-const DEFAULT_HISTORY: HistoryEntry[] = [];
-const MAX_HISTORY_ENTRIES = 100;
-
-function isValidHistoryArray(value: unknown): value is HistoryEntry[] {
-  if (!Array.isArray(value)) return false;
-  return value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as HistoryEntry).id === 'string' &&
-      typeof (item as HistoryEntry).method === 'string' &&
-      typeof (item as HistoryEntry).url === 'string' &&
-      typeof (item as HistoryEntry).timestamp === 'string' &&
-      typeof (item as HistoryEntry).timeMs === 'number' &&
-      Array.isArray((item as HistoryEntry).params) &&
-      Array.isArray((item as HistoryEntry).headers)
-  );
-}
 
 const DEFAULT_SETTINGS: AppSettings = {
   requestTimeoutMs: 10000,
@@ -125,18 +65,6 @@ const DEFAULT_SETTINGS: AppSettings = {
   prettyPrintJson: true,
   editorFontSize: 'md',
 };
-
-function isValidCollectionsArray(value: unknown): value is ApiCollection[] {
-  if (!Array.isArray(value)) return false;
-  return value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as ApiCollection).id === 'string' &&
-      typeof (item as ApiCollection).name === 'string' &&
-      Array.isArray((item as ApiCollection).requests)
-  );
-}
 
 function isValidApiRequest(value: unknown): value is ApiRequest {
   if (typeof value !== 'object' || value === null) return false;
@@ -151,31 +79,53 @@ function isValidApiRequest(value: unknown): value is ApiRequest {
   );
 }
 
-function isValidEnvironmentsArray(value: unknown): value is Environment[] {
-  if (!Array.isArray(value)) return false;
-  return value.every(
-    (item) =>
-      typeof item === 'object' &&
-      item !== null &&
-      typeof (item as Environment).id === 'string' &&
-      typeof (item as Environment).name === 'string' &&
-      Array.isArray((item as Environment).variables)
-  );
-}
-
-function isValidString(value: unknown): value is string {
-  return typeof value === 'string';
-}
-
 export interface ActionResult<T = void> {
   ok: boolean;
   error?: string;
   data?: T;
 }
 
+interface BackendHistorySummary {
+  id: string;
+  method: HistoryEntry['method'];
+  url: string;
+  bodyType: HistoryEntry['bodyType'];
+  authType: string;
+  status: number | null;
+  statusText: string | null;
+  timeMs: number;
+  sizeBytes: number;
+  success: boolean;
+  errorCategory: string | null;
+  error: { title?: string; message?: string; category?: string } | null;
+  executedAt: string;
+}
+
+interface BackendHistoryDetail extends BackendHistorySummary {
+  params: HistoryEntry['params'];
+  headers: HistoryEntry['headers'];
+  body: string;
+  responseHeaders: Record<string, string> | null;
+  responseBody: string | null;
+  rerunConfig: {
+    method: HistoryEntry['method'];
+    url: string;
+    params: HistoryEntry['params'];
+    headers: HistoryEntry['headers'];
+    bodyType: HistoryEntry['bodyType'];
+    body: string;
+    authType: string;
+    requiresAuthReentry: boolean;
+  };
+}
+
 interface AppContextValue {
+  isBackendSyncing: boolean;
+  migrationStatus: MigrationResult | null;
   activeRequest: ApiRequest;
-  setActiveRequest: (request: ApiRequest | ((prev: ApiRequest) => ApiRequest)) => void;
+  setActiveRequest: (
+    request: ApiRequest | ((prev: ApiRequest) => ApiRequest)
+  ) => void;
   resetActiveRequest: () => void;
   activeResponse: ApiResponse | null;
   setActiveResponse: (response: ApiResponse | null) => void;
@@ -184,85 +134,234 @@ interface AppContextValue {
   requestError: RequestError | null;
   setRequestError: (error: RequestError | null) => void;
   collections: ApiCollection[];
-  setCollections: (collections: ApiCollection[] | ((prev: ApiCollection[]) => ApiCollection[])) => void;
-  createCollection: (name: string, description?: string) => ActionResult<ApiCollection>;
-  renameCollection: (collectionId: string, newName: string) => ActionResult;
-  deleteCollection: (collectionId: string) => void;
+  setCollections: (
+    collections:
+      | ApiCollection[]
+      | ((prev: ApiCollection[]) => ApiCollection[])
+  ) => void;
+  refreshCollections: () => Promise<void>;
+  createCollection: (
+    name: string,
+    description?: string
+  ) => Promise<ActionResult<ApiCollection>>;
+  renameCollection: (
+    collectionId: string,
+    newName: string
+  ) => Promise<ActionResult>;
+  deleteCollection: (collectionId: string) => Promise<void>;
+  createFolder: (
+    collectionId: string,
+    name: string,
+    parentId?: string | null
+  ) => Promise<ActionResult<ApiFolder>>;
+  renameFolder: (folderId: string, newName: string) => Promise<ActionResult>;
+  deleteFolder: (folderId: string) => Promise<void>;
   saveRequestToCollection: (
     collectionId: string,
     requestName: string,
-    request: ApiRequest
-  ) => ActionResult<SavedRequest>;
+    request: ApiRequest,
+    folderId?: string | null
+  ) => Promise<ActionResult<SavedRequest>>;
   renameSavedRequest: (
     collectionId: string,
     requestId: string,
     newName: string
-  ) => ActionResult;
-  deleteSavedRequest: (collectionId: string, requestId: string) => void;
+  ) => Promise<ActionResult>;
+  duplicateSavedRequest: (
+    requestId: string
+  ) => Promise<ActionResult<SavedRequest>>;
+  deleteSavedRequest: (
+    collectionId: string,
+    requestId: string
+  ) => Promise<void>;
   loadSavedRequest: (savedRequest: SavedRequest) => void;
   importCollections: (
     incoming: ApiCollection[],
     strategy: DuplicateStrategy
-  ) => { importedCount: number; skippedCount: number };
+  ) => Promise<{ importedCount: number; skippedCount: number }>;
   history: HistoryEntry[];
-  setHistory: (history: HistoryEntry[] | ((prev: HistoryEntry[]) => HistoryEntry[])) => void;
+  setHistory: (
+    history: HistoryEntry[] | ((prev: HistoryEntry[]) => HistoryEntry[])
+  ) => void;
+  refreshHistory: () => Promise<void>;
   addHistoryEntry: (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => void;
-  deleteHistoryEntry: (id: string) => void;
-  clearHistory: () => void;
-  restoreHistoryEntry: (entry: HistoryEntry) => void;
+  deleteHistoryEntry: (id: string) => Promise<void>;
+  clearHistory: () => Promise<void>;
+  restoreHistoryEntry: (
+    entry: HistoryEntry
+  ) => Promise<{ requiresAuthReentry: boolean }>;
   environments: Environment[];
-  setEnvironments: (envs: Environment[] | ((prev: Environment[]) => Environment[])) => void;
+  setEnvironments: (
+    envs: Environment[] | ((prev: Environment[]) => Environment[])
+  ) => void;
+  refreshEnvironments: () => Promise<void>;
   activeEnvironmentId: string;
-  setActiveEnvironmentId: (id: string) => void;
-  createEnvironment: (name: string) => ActionResult<Environment>;
-  renameEnvironment: (id: string, newName: string) => ActionResult;
-  deleteEnvironment: (id: string) => void;
-  updateEnvironmentVariables: (id: string, variables: EnvironmentVariable[]) => void;
+  setActiveEnvironmentId: (id: string) => Promise<void>;
+  createEnvironment: (name: string) => Promise<ActionResult<Environment>>;
+  renameEnvironment: (id: string, newName: string) => Promise<ActionResult>;
+  deleteEnvironment: (id: string) => Promise<void>;
+  updateEnvironmentVariables: (
+    id: string,
+    variables: EnvironmentVariable[]
+  ) => Promise<void>;
   settings: AppSettings;
-  setSettings: (settings: AppSettings | ((prev: AppSettings) => AppSettings)) => void;
+  setSettings: (
+    settings: AppSettings | ((prev: AppSettings) => AppSettings)
+  ) => void;
   isSidebarOpen: boolean;
   setIsSidebarOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
   isCommandPaletteOpen: boolean;
-  setIsCommandPaletteOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
+  setIsCommandPaletteOpen: (
+    open: boolean | ((prev: boolean) => boolean)
+  ) => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ApiClientError) {
+    return err.errors[0]?.message || err.message || fallback;
+  }
+  if (err instanceof Error) return err.message;
+  return fallback;
+}
+
+function mapHistorySummary(item: BackendHistorySummary): HistoryEntry {
+  return {
+    id: item.id,
+    method: item.method,
+    url: item.url,
+    params: [],
+    headers: [],
+    bodyType: item.bodyType,
+    body: '',
+    timestamp: item.executedAt,
+    status: item.status,
+    statusText: item.statusText ?? undefined,
+    timeMs: item.timeMs,
+    sizeBytes: item.sizeBytes,
+    success: item.success,
+    errorCategory: item.errorCategory,
+    authType: item.authType,
+    requiresAuthReentry: item.authType !== 'none',
+    error: item.error
+      ? {
+          title: item.error.title ?? 'Request Failed',
+          message: item.error.message ?? 'Request execution failed',
+          isTimeout: item.errorCategory === 'timeout',
+        }
+      : undefined,
+  };
+}
+
 export function AppProvider({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+
   const [activeRequest, setActiveRequest] = useLocalStorage<ApiRequest>(
     'apiforge.activeRequest',
     DEFAULT_REQUEST,
     isValidApiRequest
   );
-  const [activeResponse, setActiveResponse] = useState<ApiResponse | null>(null);
+  const [activeResponse, setActiveResponse] = useState<ApiResponse | null>(
+    null
+  );
   const [isSending, setIsSending] = useState<boolean>(false);
   const [requestError, setRequestError] = useState<RequestError | null>(null);
-  const [collections, setCollections] = useLocalStorage<ApiCollection[]>(
-    'apiforge.collections',
-    DEFAULT_COLLECTIONS,
-    isValidCollectionsArray
-  );
-  const [history, setHistory] = useLocalStorage<HistoryEntry[]>(
-    'apiforge.history',
-    DEFAULT_HISTORY,
-    isValidHistoryArray
-  );
-  const [environments, setEnvironments] = useLocalStorage<Environment[]>(
-    'apiforge.environments',
-    DEFAULT_ENVIRONMENTS,
-    isValidEnvironmentsArray
-  );
-  const [activeEnvironmentId, setActiveEnvironmentId] = useLocalStorage<string>(
-    'apiforge.activeEnvironmentId',
-    DEFAULT_ENVIRONMENTS[0].id,
-    isValidString
-  );
+
+  const [collections, setCollections] = useState<ApiCollection[]>([]);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const [environments, setEnvironments] = useState<Environment[]>([]);
+  const [activeEnvironmentId, setActiveEnvironmentIdState] =
+    useState<string>('');
+  const [isBackendSyncing, setIsBackendSyncing] = useState<boolean>(false);
+  const [migrationStatus, setMigrationStatus] =
+    useState<MigrationResult | null>(null);
+
   const [settings, setSettings] = useLocalStorage<AppSettings>(
     'apiforge.settings',
     DEFAULT_SETTINGS
   );
   const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] =
+    useState<boolean>(false);
+
+  const envSyncTimersRef = useRef<Map<string, number>>(new Map());
+  const latestEnvVarsRef = useRef<Map<string, EnvironmentVariable[]>>(new Map());
+
+  useEffect(() => {
+    const timers = envSyncTimersRef.current;
+    return () => {
+      for (const timerId of timers.values()) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
+
+  const refreshCollections = useCallback(async () => {
+    const data = await apiRequest<{
+      collections: ApiCollection[];
+    }>('/collections?include=details');
+    setCollections(data.collections);
+  }, []);
+
+  const refreshEnvironments = useCallback(async () => {
+    const [listData, activeData] = await Promise.all([
+      apiRequest<{ environments: Environment[] }>('/environments?include=details'),
+      apiRequest<{ activeEnvironment: Environment | null }>(
+        '/environments/active'
+      ),
+    ]);
+
+    setEnvironments(listData.environments);
+    setActiveEnvironmentIdState(activeData.activeEnvironment?.id ?? '');
+  }, []);
+
+  const refreshHistory = useCallback(async () => {
+    const data = await apiRequest<{ items: BackendHistorySummary[] }>(
+      '/history?page=1&limit=100'
+    );
+    setHistory(data.items.map(mapHistorySummary));
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setCollections([]);
+      setHistory([]);
+      setEnvironments([]);
+      setActiveEnvironmentIdState('');
+      return;
+    }
+
+    let cancelled = false;
+
+    const bootstrap = async () => {
+      setIsBackendSyncing(true);
+      try {
+        const migResult = await runLocalStorageMigration(user.id);
+        if (!cancelled) {
+          setMigrationStatus(migResult);
+        }
+        await Promise.all([
+          refreshCollections(),
+          refreshEnvironments(),
+          refreshHistory(),
+        ]);
+      } catch {
+        // Individual views handle empty/error states gracefully
+      } finally {
+        if (!cancelled) {
+          setIsBackendSyncing(false);
+        }
+      }
+    };
+
+    void bootstrap();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, refreshCollections, refreshEnvironments, refreshHistory]);
 
   const resetActiveRequest = useCallback(() => {
     setActiveRequest({
@@ -272,7 +371,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       url: '',
       params: [],
       headers: [
-        { id: `hdr-${Date.now()}-1`, key: 'Accept', value: 'application/json', enabled: true },
+        {
+          id: `hdr-${Date.now()}-1`,
+          key: 'Accept',
+          value: 'application/json',
+          enabled: true,
+        },
       ],
       bodyType: 'none',
       body: '',
@@ -282,50 +386,82 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [setActiveRequest]);
 
   const createCollection = useCallback(
-    (name: string, description = ''): ActionResult<ApiCollection> => {
+    async (
+      name: string,
+      description = ''
+    ): Promise<ActionResult<ApiCollection>> => {
       const trimmed = name.trim();
       if (!trimmed) {
         return { ok: false, error: 'Collection name cannot be empty.' };
       }
 
-      const now = new Date().toISOString();
-      const newCollection: ApiCollection = {
-        id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: trimmed,
-        description: description.trim(),
-        requests: [],
-        createdAt: now,
-        updatedAt: now,
-      };
-
-      setCollections((prev) => [...prev, newCollection]);
-      return { ok: true, data: newCollection };
+      try {
+        const res = await apiRequest<{ collection: ApiCollection }>(
+          '/collections',
+          {
+            method: 'POST',
+            body: { name: trimmed, description: description.trim() },
+          }
+        );
+        const created: ApiCollection = {
+          ...res.collection,
+          folders: [],
+          requests: [],
+        };
+        setCollections((prev) => [created, ...prev]);
+        return { ok: true, data: created };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to create collection.'),
+        };
+      }
     },
-    [setCollections]
+    []
   );
 
   const renameCollection = useCallback(
-    (collectionId: string, newName: string): ActionResult => {
+    async (collectionId: string, newName: string): Promise<ActionResult> => {
       const trimmed = newName.trim();
       if (!trimmed) {
         return { ok: false, error: 'Collection name cannot be empty.' };
       }
 
-      const now = new Date().toISOString();
-      setCollections((prev) =>
-        prev.map((col) =>
-          col.id === collectionId
-            ? { ...col, name: trimmed, updatedAt: now }
-            : col
-        )
-      );
-      return { ok: true };
+      try {
+        const res = await apiRequest<{ collection: ApiCollection }>(
+          `/collections/${collectionId}`,
+          {
+            method: 'PATCH',
+            body: { name: trimmed },
+          }
+        );
+        setCollections((prev) =>
+          prev.map((col) =>
+            col.id === collectionId
+              ? {
+                  ...col,
+                  name: res.collection.name,
+                  updatedAt: res.collection.updatedAt,
+                }
+              : col
+          )
+        );
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to rename collection.'),
+        };
+      }
     },
-    [setCollections]
+    []
   );
 
   const deleteCollection = useCallback(
-    (collectionId: string) => {
+    async (collectionId: string) => {
+      await apiRequest<null>(`/collections/${collectionId}`, {
+        method: 'DELETE',
+      });
       setCollections((prev) => prev.filter((col) => col.id !== collectionId));
       setActiveRequest((prev) =>
         prev.collectionId === collectionId
@@ -333,105 +469,213 @@ export function AppProvider({ children }: { children: ReactNode }) {
           : prev
       );
     },
-    [setCollections, setActiveRequest]
+    [setActiveRequest]
+  );
+
+  const createFolder = useCallback(
+    async (
+      collectionId: string,
+      name: string,
+      parentId: string | null = null
+    ): Promise<ActionResult<ApiFolder>> => {
+      const trimmed = name.trim();
+      if (!trimmed) {
+        return { ok: false, error: 'Folder name cannot be empty.' };
+      }
+      try {
+        const res = await apiRequest<{ folder: ApiFolder }>(
+          `/collections/${collectionId}/folders`,
+          {
+            method: 'POST',
+            body: { name: trimmed, parentId },
+          }
+        );
+        await refreshCollections();
+        return { ok: true, data: res.folder };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to create folder.'),
+        };
+      }
+    },
+    [refreshCollections]
+  );
+
+  const renameFolder = useCallback(
+    async (folderId: string, newName: string): Promise<ActionResult> => {
+      const trimmed = newName.trim();
+      if (!trimmed) {
+        return { ok: false, error: 'Folder name cannot be empty.' };
+      }
+      try {
+        await apiRequest(`/folders/${folderId}`, {
+          method: 'PATCH',
+          body: { name: trimmed },
+        });
+        await refreshCollections();
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to rename folder.'),
+        };
+      }
+    },
+    [refreshCollections]
+  );
+
+  const deleteFolder = useCallback(
+    async (folderId: string) => {
+      await apiRequest(`/folders/${folderId}`, { method: 'DELETE' });
+      await refreshCollections();
+    },
+    [refreshCollections]
   );
 
   const saveRequestToCollection = useCallback(
-    (
+    async (
       collectionId: string,
       requestName: string,
-      request: ApiRequest
-    ): ActionResult<SavedRequest> => {
+      request: ApiRequest,
+      folderId: string | null = null
+    ): Promise<ActionResult<SavedRequest>> => {
       const trimmedName = requestName.trim();
       if (!trimmedName) {
         return { ok: false, error: 'Request name cannot be empty.' };
       }
 
-      const targetExists = collections.some((col) => col.id === collectionId);
-      if (!targetExists) {
+      if (!collections.some((col) => col.id === collectionId)) {
         return { ok: false, error: 'Please select a valid collection.' };
       }
 
-      const now = new Date().toISOString();
-      const savedRequest: SavedRequest = {
-        id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        collectionId,
-        name: trimmedName,
-        method: request.method,
-        url: request.url,
-        params: request.params.map((p) => ({ ...p })),
-        headers: request.headers.map((h) => ({ ...h })),
-        bodyType: request.bodyType,
-        body: request.body,
-        updatedAt: now,
-      };
+      try {
+        const res = await apiRequest<{ request: SavedRequest }>(
+          `/collections/${collectionId}/requests`,
+          {
+            method: 'POST',
+            body: {
+              name: trimmedName,
+              method: request.method,
+              url: request.url,
+              params: request.params,
+              headers: request.headers,
+              bodyType: request.bodyType,
+              body: request.body,
+              folderId,
+              ...(request.auth ? { auth: request.auth } : {}),
+            },
+          }
+        );
 
-      setCollections((prev) =>
-        prev.map((col) =>
-          col.id === collectionId
-            ? {
-                ...col,
-                requests: [...col.requests, savedRequest],
-                updatedAt: now,
-              }
-            : col
-        )
-      );
+        const saved = res.request;
+        setCollections((prev) =>
+          prev.map((col) =>
+            col.id === collectionId
+              ? {
+                  ...col,
+                  requests: [saved, ...col.requests],
+                  updatedAt: saved.updatedAt,
+                }
+              : col
+          )
+        );
 
-      setActiveRequest((prev) => ({
-        ...prev,
-        id: savedRequest.id,
-        name: savedRequest.name,
-        collectionId,
-      }));
+        setActiveRequest((prev) => ({
+          ...prev,
+          id: saved.id,
+          name: saved.name,
+          collectionId,
+          folderId: saved.folderId ?? null,
+        }));
 
-      return { ok: true, data: savedRequest };
+        return { ok: true, data: saved };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to save request.'),
+        };
+      }
     },
-    [collections, setCollections, setActiveRequest]
+    [collections, setActiveRequest]
   );
 
   const renameSavedRequest = useCallback(
-    (collectionId: string, requestId: string, newName: string): ActionResult => {
+    async (
+      collectionId: string,
+      requestId: string,
+      newName: string
+    ): Promise<ActionResult> => {
       const trimmed = newName.trim();
       if (!trimmed) {
         return { ok: false, error: 'Request name cannot be empty.' };
       }
 
-      const now = new Date().toISOString();
-      setCollections((prev) =>
-        prev.map((col) =>
-          col.id === collectionId
-            ? {
-                ...col,
-                updatedAt: now,
-                requests: col.requests.map((req) =>
-                  req.id === requestId
-                    ? { ...req, name: trimmed, updatedAt: now }
-                    : req
-                ),
-              }
-            : col
-        )
-      );
+      try {
+        const res = await apiRequest<{ request: SavedRequest }>(
+          `/requests/${requestId}`,
+          {
+            method: 'PATCH',
+            body: { name: trimmed },
+          }
+        );
 
-      setActiveRequest((prev) =>
-        prev.id === requestId ? { ...prev, name: trimmed } : prev
-      );
+        setCollections((prev) =>
+          prev.map((col) =>
+            col.id === collectionId
+              ? {
+                  ...col,
+                  updatedAt: res.request.updatedAt,
+                  requests: col.requests.map((req) =>
+                    req.id === requestId ? res.request : req
+                  ),
+                }
+              : col
+          )
+        );
 
-      return { ok: true };
+        setActiveRequest((prev) =>
+          prev.id === requestId ? { ...prev, name: trimmed } : prev
+        );
+
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to rename request.'),
+        };
+      }
     },
-    [setCollections, setActiveRequest]
+    [setActiveRequest]
+  );
+
+  const duplicateSavedRequest = useCallback(
+    async (requestId: string): Promise<ActionResult<SavedRequest>> => {
+      try {
+        const res = await apiRequest<{ request: SavedRequest }>(
+          `/requests/${requestId}/duplicate`,
+          { method: 'POST' }
+        );
+        await refreshCollections();
+        return { ok: true, data: res.request };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to duplicate request.'),
+        };
+      }
+    },
+    [refreshCollections]
   );
 
   const deleteSavedRequest = useCallback(
-    (collectionId: string, requestId: string) => {
-      const now = new Date().toISOString();
+    async (collectionId: string, requestId: string) => {
+      await apiRequest<null>(`/requests/${requestId}`, { method: 'DELETE' });
       setCollections((prev) =>
         prev.map((col) =>
           col.id === collectionId
             ? {
                 ...col,
-                updatedAt: now,
                 requests: col.requests.filter((req) => req.id !== requestId),
               }
             : col
@@ -442,7 +686,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.id === requestId ? { ...prev, collectionId: undefined } : prev
       );
     },
-    [setCollections, setActiveRequest]
+    [setActiveRequest]
   );
 
   const loadSavedRequest = useCallback(
@@ -457,6 +701,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         bodyType: savedRequest.bodyType,
         body: savedRequest.body,
         collectionId: savedRequest.collectionId,
+        folderId: savedRequest.folderId ?? null,
+        auth: savedRequest.auth ?? null,
       });
       setActiveResponse(null);
       setRequestError(null);
@@ -465,18 +711,43 @@ export function AppProvider({ children }: { children: ReactNode }) {
   );
 
   const importCollections = useCallback(
-    (
+    async (
       incoming: ApiCollection[],
       strategy: DuplicateStrategy
-    ): { importedCount: number; skippedCount: number } => {
+    ): Promise<{ importedCount: number; skippedCount: number }> => {
       const { toAdd, skippedCount } = prepareCollectionsForImport(
         incoming,
         collections,
         strategy
       );
 
+      for (const col of toAdd) {
+        const created = await apiRequest<{ collection: ApiCollection }>(
+          '/collections',
+          {
+            method: 'POST',
+            body: { name: col.name, description: col.description ?? '' },
+          }
+        );
+
+        for (const req of col.requests ?? []) {
+          await apiRequest(`/collections/${created.collection.id}/requests`, {
+            method: 'POST',
+            body: {
+              name: req.name,
+              method: req.method,
+              url: req.url,
+              params: req.params ?? [],
+              headers: req.headers ?? [],
+              bodyType: req.bodyType ?? 'none',
+              body: req.body ?? '',
+            },
+          });
+        }
+      }
+
       if (toAdd.length > 0) {
-        setCollections((prev) => [...prev, ...toAdd]);
+        await refreshCollections();
       }
 
       return {
@@ -484,111 +755,259 @@ export function AppProvider({ children }: { children: ReactNode }) {
         skippedCount,
       };
     },
-    [collections, setCollections]
+    [collections, refreshCollections]
   );
 
   const addHistoryEntry = useCallback(
-    (entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => {
-      const newEntry: HistoryEntry = {
-        ...entry,
-        id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: new Date().toISOString(),
-        params: entry.params.map((p) => ({ ...p })),
-        headers: entry.headers.map((h) => ({ ...h })),
-      };
-      setHistory((prev) => [newEntry, ...prev].slice(0, MAX_HISTORY_ENTRIES));
+    (_entry: Omit<HistoryEntry, 'id' | 'timestamp'>) => {
+      void refreshHistory();
     },
-    [setHistory]
+    [refreshHistory]
   );
 
-  const deleteHistoryEntry = useCallback(
-    (id: string) => {
-      setHistory((prev) => prev.filter((item) => item.id !== id));
-    },
-    [setHistory]
-  );
+  const deleteHistoryEntry = useCallback(async (id: string) => {
+    await apiRequest<null>(`/history/${id}`, { method: 'DELETE' });
+    setHistory((prev) => prev.filter((item) => item.id !== id));
+  }, []);
 
-  const clearHistory = useCallback(() => {
+  const clearHistory = useCallback(async () => {
+    await apiRequest<{ deletedCount: number }>('/history', {
+      method: 'DELETE',
+    });
     setHistory([]);
-  }, [setHistory]);
+  }, []);
 
   const restoreHistoryEntry = useCallback(
-    (entry: HistoryEntry) => {
-      setActiveRequest({
-        id: `req-${Date.now()}`,
-        name: entry.url,
-        method: entry.method,
-        url: entry.url,
-        params: entry.params.map((p) => ({ ...p })),
-        headers: entry.headers.map((h) => ({ ...h })),
-        bodyType: entry.bodyType,
-        body: entry.body,
-      });
-      setActiveResponse(null);
-      setRequestError(null);
+    async (
+      entry: HistoryEntry
+    ): Promise<{ requiresAuthReentry: boolean }> => {
+      try {
+        const detail = await apiRequest<{ entry: BackendHistoryDetail }>(
+          `/history/${entry.id}`
+        );
+        const cfg = detail.entry.rerunConfig;
+        setActiveRequest({
+          id: `req-${Date.now()}`,
+          name: cfg.url,
+          method: cfg.method,
+          url: cfg.url,
+          params: cfg.params.map((p) => ({ ...p })),
+          headers: cfg.headers.map((h) => ({ ...h })),
+          bodyType: cfg.bodyType,
+          body: cfg.body,
+        });
+        setActiveResponse(null);
+        setRequestError(
+          cfg.requiresAuthReentry
+            ? {
+                title: 'Authentication Re-entry Required',
+                message:
+                  'Credentials were stripped from stored history for security. Please re-enter authentication headers or tokens before sending.',
+              }
+            : null
+        );
+        return { requiresAuthReentry: cfg.requiresAuthReentry };
+      } catch {
+        setActiveRequest({
+          id: `req-${Date.now()}`,
+          name: entry.url,
+          method: entry.method,
+          url: entry.url,
+          params: entry.params.map((p) => ({ ...p })),
+          headers: entry.headers.map((h) => ({ ...h })),
+          bodyType: entry.bodyType,
+          body: entry.body,
+        });
+        setActiveResponse(null);
+        setRequestError(null);
+        return { requiresAuthReentry: Boolean(entry.requiresAuthReentry) };
+      }
     },
     [setActiveRequest]
   );
 
+  const setActiveEnvironmentId = useCallback(async (id: string) => {
+    const nextId = id || null;
+    setActiveEnvironmentIdState(id);
+    try {
+      await apiRequest('/environments/active', {
+        method: 'PATCH',
+        body: { environmentId: nextId },
+      });
+    } catch {
+      // Revert on failure
+    }
+  }, []);
+
   const createEnvironment = useCallback(
-    (name: string): ActionResult<Environment> => {
+    async (name: string): Promise<ActionResult<Environment>> => {
       const trimmed = name.trim();
       if (!trimmed) {
         return { ok: false, error: 'Environment name cannot be empty.' };
       }
 
-      const newEnv: Environment = {
-        id: `env-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        name: trimmed,
-        variables: [],
-      };
-
-      setEnvironments((prev) => [...prev, newEnv]);
-      setActiveEnvironmentId((prevId) => prevId || newEnv.id);
-      return { ok: true, data: newEnv };
+      try {
+        const res = await apiRequest<{ environment: Environment }>(
+          '/environments',
+          {
+            method: 'POST',
+            body: { name: trimmed },
+          }
+        );
+        const created: Environment = {
+          ...res.environment,
+          variables: [],
+        };
+        setEnvironments((prev) => [created, ...prev]);
+        return { ok: true, data: created };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to create environment.'),
+        };
+      }
     },
-    [setEnvironments, setActiveEnvironmentId]
+    []
   );
 
   const renameEnvironment = useCallback(
-    (id: string, newName: string): ActionResult => {
+    async (id: string, newName: string): Promise<ActionResult> => {
       const trimmed = newName.trim();
       if (!trimmed) {
         return { ok: false, error: 'Environment name cannot be empty.' };
       }
 
-      setEnvironments((prev) =>
-        prev.map((env) => (env.id === id ? { ...env, name: trimmed } : env))
-      );
-      return { ok: true };
+      try {
+        await apiRequest(`/environments/${id}`, {
+          method: 'PATCH',
+          body: { name: trimmed },
+        });
+        setEnvironments((prev) =>
+          prev.map((env) => (env.id === id ? { ...env, name: trimmed } : env))
+        );
+        return { ok: true };
+      } catch (err) {
+        return {
+          ok: false,
+          error: extractErrorMessage(err, 'Failed to rename environment.'),
+        };
+      }
     },
-    [setEnvironments]
+    []
   );
 
   const deleteEnvironment = useCallback(
-    (id: string) => {
-      setEnvironments((prev) => {
-        const remaining = prev.filter((env) => env.id !== id);
-        if (activeEnvironmentId === id) {
-          setActiveEnvironmentId(remaining[0]?.id ?? '');
-        }
-        return remaining;
-      });
+    async (id: string) => {
+      await apiRequest<null>(`/environments/${id}`, { method: 'DELETE' });
+      setEnvironments((prev) => prev.filter((env) => env.id !== id));
+      setActiveEnvironmentIdState((prevId) => (prevId === id ? '' : prevId));
     },
-    [activeEnvironmentId, setEnvironments, setActiveEnvironmentId]
+    []
   );
 
+  const syncEnvironmentVariables = useCallback(async (id: string) => {
+    const targetVars = latestEnvVarsRef.current.get(id);
+    if (!targetVars) return;
+
+    try {
+      const remoteRes = await apiRequest<{ environment: Environment }>(
+        `/environments/${id}`
+      );
+      const remoteVars = remoteRes.environment.variables;
+      const remoteById = new Map(remoteVars.map((v) => [v.id, v]));
+      const remoteByKey = new Map(remoteVars.map((v) => [v.key, v]));
+
+      const targetIds = new Set(targetVars.map((v) => v.id));
+      const targetKeys = new Set(
+        targetVars.map((v) => v.key.trim()).filter(Boolean)
+      );
+
+      for (const rv of remoteVars) {
+        if (!targetIds.has(rv.id) && !targetKeys.has(rv.key)) {
+          await apiRequest(`/environments/${id}/variables/${rv.id}`, {
+            method: 'DELETE',
+          });
+        }
+      }
+
+      for (const v of targetVars) {
+        const key = v.key.trim();
+        if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) continue;
+
+        const existing = remoteById.get(v.id) ?? remoteByKey.get(key);
+        if (!existing) {
+          await apiRequest(`/environments/${id}/variables`, {
+            method: 'POST',
+            body: {
+              key,
+              value: v.value,
+              enabled: v.enabled,
+              isSecret: Boolean(v.isSecret),
+              description: v.description ?? null,
+            },
+          });
+        } else if (
+          existing.key !== key ||
+          existing.value !== v.value ||
+          existing.enabled !== v.enabled ||
+          Boolean(existing.isSecret) !== Boolean(v.isSecret)
+        ) {
+          await apiRequest(`/environments/${id}/variables/${existing.id}`, {
+            method: 'PATCH',
+            body: {
+              key,
+              value: v.value,
+              enabled: v.enabled,
+              isSecret: Boolean(v.isSecret),
+            },
+          });
+        }
+      }
+
+      const refreshed = await apiRequest<{ environment: Environment }>(
+        `/environments/${id}`
+      );
+      const currentDrafts = (latestEnvVarsRef.current.get(id) ?? []).filter(
+        (v) => !v.key.trim()
+      );
+      const mergedVars = [...refreshed.environment.variables, ...currentDrafts];
+      setEnvironments((prev) =>
+        prev.map((env) =>
+          env.id === id ? { ...refreshed.environment, variables: mergedVars } : env
+        )
+      );
+    } catch {
+      // Keep local draft state intact if user is mid-edit or offline
+    }
+  }, []);
+
   const updateEnvironmentVariables = useCallback(
-    (id: string, variables: EnvironmentVariable[]) => {
+    async (id: string, variables: EnvironmentVariable[]) => {
+      latestEnvVarsRef.current.set(id, variables);
+
+      // Optimistic local state update for responsive table editing
       setEnvironments((prev) =>
         prev.map((env) => (env.id === id ? { ...env, variables } : env))
       );
+
+      const existingTimer = envSyncTimersRef.current.get(id);
+      if (existingTimer !== undefined) {
+        window.clearTimeout(existingTimer);
+      }
+
+      const timerId = window.setTimeout(() => {
+        envSyncTimersRef.current.delete(id);
+        void syncEnvironmentVariables(id);
+      }, 350);
+      envSyncTimersRef.current.set(id, timerId);
     },
-    [setEnvironments]
+    [syncEnvironmentVariables]
   );
 
   const value = useMemo<AppContextValue>(
     () => ({
+      isBackendSyncing,
+      migrationStatus,
       activeRequest,
       setActiveRequest,
       resetActiveRequest,
@@ -600,22 +1019,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setRequestError,
       collections,
       setCollections,
+      refreshCollections,
       createCollection,
       renameCollection,
       deleteCollection,
+      createFolder,
+      renameFolder,
+      deleteFolder,
       saveRequestToCollection,
       renameSavedRequest,
+      duplicateSavedRequest,
       deleteSavedRequest,
       loadSavedRequest,
       importCollections,
       history,
       setHistory,
+      refreshHistory,
       addHistoryEntry,
       deleteHistoryEntry,
       clearHistory,
       restoreHistoryEntry,
       environments,
       setEnvironments,
+      refreshEnvironments,
       activeEnvironmentId,
       setActiveEnvironmentId,
       createEnvironment,
@@ -630,6 +1056,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setIsCommandPaletteOpen,
     }),
     [
+      isBackendSyncing,
+      migrationStatus,
       activeRequest,
       setActiveRequest,
       resetActiveRequest,
@@ -637,23 +1065,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isSending,
       requestError,
       collections,
-      setCollections,
+      refreshCollections,
       createCollection,
       renameCollection,
       deleteCollection,
+      createFolder,
+      renameFolder,
+      deleteFolder,
       saveRequestToCollection,
       renameSavedRequest,
+      duplicateSavedRequest,
       deleteSavedRequest,
       loadSavedRequest,
       importCollections,
       history,
-      setHistory,
+      refreshHistory,
       addHistoryEntry,
       deleteHistoryEntry,
       clearHistory,
       restoreHistoryEntry,
       environments,
-      setEnvironments,
+      refreshEnvironments,
       activeEnvironmentId,
       setActiveEnvironmentId,
       createEnvironment,

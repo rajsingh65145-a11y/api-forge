@@ -81,12 +81,23 @@ export function ImportCollectionsModal({
     }
   };
 
-  const handleConfirmImport = () => {
-    if (!parsedCollections) return;
-    const summary = importCollections(parsedCollections, duplicateStrategy);
-    resetState();
-    onClose();
-    onImported(summary);
+  const handleConfirmImport = async () => {
+    if (!parsedCollections || isReading) return;
+    setIsReading(true);
+    setError(null);
+    try {
+      const summary = await importCollections(parsedCollections, duplicateStrategy);
+      resetState();
+      onClose();
+      onImported(summary);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to import collections. Please try again.'
+      );
+      setIsReading(false);
+    }
   };
 
   return (

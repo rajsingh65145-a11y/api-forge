@@ -1,5 +1,11 @@
-import type { ApiResponse, PreparedRequestConfig, RequestError } from '../types/api';
+import type {
+  ApiResponse,
+  PreparedRequestConfig,
+  RequestError,
+  RequestHeader,
+} from '../types/api';
 import { formatJsonString } from '../utils/requestUtils';
+import { ApiClientError, apiRequest } from './apiClient';
 
 export interface ExecuteRequestOptions {
   timeoutMs: number;
@@ -11,59 +17,91 @@ export type ExecuteRequestResult =
   | { ok: true; response: ApiResponse }
   | { ok: false; error: RequestError; timeMs: number };
 
+interface BackendExecuteResponse {
+  status: number;
+  statusText: string;
+  headers: Record<string, string>;
+  body: unknown;
+  time: number;
+  size: number;
+}
+
+function toHeaderPairs(
+  headers: RequestHeader[] | Record<string, string>
+): RequestHeader[] {
+  if (Array.isArray(headers)) {
+    return headers;
+  }
+  return Object.entries(headers).map(([key, value], idx) => ({
+    id: `hdr-${idx}`,
+    key,
+    value,
+    enabled: true,
+  }));
+}
+
 export async function executeHttpRequest(
   config: PreparedRequestConfig,
   options: ExecuteRequestOptions
 ): Promise<ExecuteRequestResult> {
-  const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), options.timeoutMs);
   const startTime = performance.now();
 
   try {
-    const fetchResponse = await fetch(config.url, {
-      method: config.method,
-      headers: config.headers,
-      body: config.body,
-      redirect: options.followRedirects ? 'follow' : 'manual',
-      signal: controller.signal,
+    const clampedTimeout = Math.min(30000, Math.max(100, options.timeoutMs));
+    const data = await apiRequest<BackendExecuteResponse>('/requests/execute', {
+      method: 'POST',
+      body: {
+        method: config.method,
+        url: config.url,
+        headers: toHeaderPairs(config.headers),
+        params: config.params ?? [],
+        bodyType: config.bodyType ?? (config.body ? 'raw' : 'none'),
+        body: config.body ?? null,
+        timeout: clampedTimeout,
+        followRedirects: options.followRedirects,
+        ...(config.auth ? { auth: config.auth } : {}),
+      },
     });
 
-    const rawText = await fetchResponse.text();
-    const elapsedMs = Math.max(1, Math.round(performance.now() - startTime));
-    const sizeBytes = new TextEncoder().encode(rawText).length;
-
-    const responseHeaders: Record<string, string> = {};
-    fetchResponse.headers.forEach((value, key) => {
-      responseHeaders[key] = value;
-    });
-
-    const contentType = fetchResponse.headers.get('content-type') ?? '';
-    const looksLikeJson =
-      contentType.toLowerCase().includes('application/json') ||
-      contentType.toLowerCase().includes('+json') ||
-      rawText.trim().startsWith('{') ||
-      rawText.trim().startsWith('[');
-
-    let displayBody = rawText;
+    const contentType = data.headers['content-type'] ?? '';
+    let rawText = '';
     let isJson = false;
 
-    if (looksLikeJson && rawText.trim().length > 0) {
-      const formattedResult = formatJsonString(rawText);
-      isJson = formattedResult.isJson;
-      displayBody =
-        formattedResult.isJson && options.prettyPrintJson
-          ? formattedResult.formatted
-          : rawText;
+    if (data.body === null || data.body === undefined) {
+      rawText = '';
+    } else if (typeof data.body === 'string') {
+      rawText = data.body;
+    } else {
+      isJson = true;
+      rawText = JSON.stringify(data.body, null, options.prettyPrintJson ? 2 : 0);
+    }
+
+    let displayBody = rawText;
+    if (!isJson && rawText.trim().length > 0) {
+      const looksLikeJson =
+        contentType.toLowerCase().includes('application/json') ||
+        contentType.toLowerCase().includes('+json') ||
+        rawText.trim().startsWith('{') ||
+        rawText.trim().startsWith('[');
+
+      if (looksLikeJson) {
+        const formatted = formatJsonString(rawText);
+        isJson = formatted.isJson;
+        displayBody =
+          formatted.isJson && options.prettyPrintJson
+            ? formatted.formatted
+            : rawText;
+      }
     }
 
     return {
       ok: true,
       response: {
-        status: fetchResponse.status,
-        statusText: fetchResponse.statusText || getDefaultStatusText(fetchResponse.status),
-        timeMs: elapsedMs,
-        sizeBytes,
-        headers: responseHeaders,
+        status: data.status,
+        statusText: data.statusText || getDefaultStatusText(data.status),
+        timeMs: data.time,
+        sizeBytes: data.size,
+        headers: data.headers,
         body: displayBody,
         contentType,
         isJson,
@@ -72,42 +110,34 @@ export async function executeHttpRequest(
   } catch (err) {
     const elapsedMs = Math.max(1, Math.round(performance.now() - startTime));
 
-    if (err instanceof DOMException && err.name === 'AbortError') {
+    if (err instanceof ApiClientError) {
+      const isTimeout = err.status === 504 || err.status === 408;
       return {
         ok: false,
         timeMs: elapsedMs,
         error: {
-          title: 'Request Timed Out',
-          message: `The server did not respond within ${options.timeoutMs} ms.`,
-          isTimeout: true,
+          title: isTimeout
+            ? 'Request Timed Out'
+            : err.status === 403
+              ? 'Request Blocked by Security Policy'
+              : 'Request Failed',
+          message: err.message,
+          isTimeout,
         },
       };
     }
-
-    const message =
-      err instanceof Error
-        ? err.message
-        : 'An unexpected network error occurred while sending the request.';
-
-    const isCorsLikely =
-      err instanceof TypeError &&
-      (message.toLowerCase().includes('failed to fetch') ||
-        message.toLowerCase().includes('networkerror') ||
-        message.toLowerCase().includes('load failed'));
 
     return {
       ok: false,
       timeMs: elapsedMs,
       error: {
-        title: isCorsLikely ? 'Network or CORS Error' : 'Request Failed',
-        message: isCorsLikely
-          ? 'The browser blocked or could not complete this request. This is commonly caused by CORS restrictions on the target server, an unreachable host, or an offline connection.'
-          : message,
-        isCorsLikely,
+        title: 'Request Failed',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'An unexpected error occurred while sending the request.',
       },
     };
-  } finally {
-    window.clearTimeout(timeoutId);
   }
 }
 

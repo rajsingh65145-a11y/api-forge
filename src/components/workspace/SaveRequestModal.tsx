@@ -37,14 +37,14 @@ export function SaveRequestModal({ isOpen, onClose }: SaveRequestModalProps) {
     setError(null);
   }, [isOpen, activeRequest, collections]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
 
     let targetCollectionId = selectedCollectionId;
 
     if (isCreatingCollection) {
-      const colResult = createCollection(newCollectionName);
+      const colResult = await createCollection(newCollectionName);
       if (!colResult.ok || !colResult.data) {
         setError(colResult.error ?? 'Collection name cannot be empty.');
         return;
@@ -52,7 +52,7 @@ export function SaveRequestModal({ isOpen, onClose }: SaveRequestModalProps) {
       targetCollectionId = colResult.data.id;
     }
 
-    const saveResult = saveRequestToCollection(
+    const saveResult = await saveRequestToCollection(
       targetCollectionId,
       requestName,
       activeRequest

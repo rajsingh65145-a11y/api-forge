@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Globe, Menu, Plus, Search } from 'lucide-react';
+import { Globe, LogOut, Menu, Plus, Search } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { Button, Select } from '../common';
 import './Header.css';
 
@@ -15,6 +16,7 @@ const ROUTE_TITLES: Record<string, string> = {
 export function Header() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user, logout } = useAuth();
   const {
     environments,
     activeEnvironmentId,
@@ -85,6 +87,20 @@ export function Header() {
         >
           New Request
         </Button>
+
+        {user && (
+          <Button
+            variant="ghost"
+            size="sm"
+            leftIcon={<LogOut size={14} />}
+            title={`Signed in as ${user.email}`}
+            onClick={() => {
+              void logout();
+            }}
+          >
+            Sign Out
+          </Button>
+        )}
       </div>
     </header>
   );

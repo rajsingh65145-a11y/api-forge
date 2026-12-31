@@ -41,9 +41,9 @@ export function EnvironmentsPage() {
   const selectedEnv =
     environments.find((env) => env.id === selectedEnvId) ?? environments[0];
 
-  const handleCreateSubmit = (e: FormEvent) => {
+  const handleCreateSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const res = createEnvironment(newEnvName);
+    const res = await createEnvironment(newEnvName);
     if (!res.ok || !res.data) {
       setCreateError(res.error ?? 'Environment name cannot be empty.');
       return;
@@ -54,8 +54,8 @@ export function EnvironmentsPage() {
     setIsCreateOpen(false);
   };
 
-  const handleRenameSave = (id: string) => {
-    const res = renameEnvironment(id, editingEnvName);
+  const handleRenameSave = async (id: string) => {
+    const res = await renameEnvironment(id, editingEnvName);
     if (!res.ok) {
       setRenameError(res.error ?? 'Environment name cannot be empty.');
       return;
